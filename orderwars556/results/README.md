@@ -1,6 +1,6 @@
 # Results for every trading day
 
-Finished numbers for **54 trading days**, Feb 3 to Apr 30, 2025, regular hours (9:30 to 4:00 New York time). Open [`../index.html`](../index.html) for the interactive version, or [`daily_statistics.csv`](daily_statistics.csv) for Excel.
+Finished numbers for **61 trading days**, Feb 3 to Apr 30, 2025, regular hours (9:30 to 4:00 New York time). Open [`../index.html`](../index.html) for the interactive version, or [`daily_statistics.csv`](daily_statistics.csv) for Excel.
 
 These are descriptive statistics, not a trading strategy. Brackets are 95% intervals from resampling whole days.
 
@@ -31,9 +31,9 @@ When at least 90% of the size at QQQ's best prices is on the buy side, the next 
 ## Who moves first depends on the day
 We compared nine large stocks with NQ, 3 to 6 ms apart in each direction, about the time light needs to travel between them.
 
-- Calmer half of days: the stocks tend to move first on 8 of 18 days.
-- More volatile half: NQ tends to move first on 18 of 18 days.
-- Rank correlation between volatility and NQ moving first: 0.94, over 36 days.
+- Calmer half of days: the stocks tend to move first on 8 of 21 days.
+- More volatile half: NQ tends to move first on 22 of 22 days.
+- Rank correlation between volatility and NQ moving first: 0.88, over 43 days.
 
 This is correlation. It does not prove that one causes the other. The calm days are also mostly early in the sample.
 
@@ -96,7 +96,14 @@ Volatility is built from QQQ's 5-minute moves. Messages are in millions. A dash 
 | Apr 9 | 4.98 | 12.0 | – | – | – | 1.61 | – | 10.0 |
 | Apr 10 | 3.69 | -1.6 | 5,883 | 2.2 | 0.84 | 1.43 | 14.8 | 9.3 |
 | Apr 11 | 2.12 | 2.1 | 2,854 | 2.0 | 0.70 | 1.08 | 10.9 | 9.5 |
+| Apr 14 | 1.69 | -1.5 | 678 | 2.7 | 0.53 | 0.97 | 8.6 | 5.3 |
+| Apr 15 | 1.30 | -0.1 | 402 | 3.5 | 0.40 | 0.89 | 6.9 | 3.9 |
+| Apr 16 | 1.63 | -1.1 | 506 | 3.7 | 0.42 | 0.83 | 7.8 | 4.2 |
+| Apr 17 | 1.39 | -0.7 | 506 | 1.9 | 0.43 | 0.88 | 8.1 | 5.5 |
+| Apr 21 | 1.07 | -1.1 | 170 | 3.2 | 0.42 | 0.86 | 5.1 | 3.2 |
 | Apr 22 | 1.32 | 1.3 | 312 | 2.7 | 0.39 | 0.73 | 7.0 | 4.3 |
+| Apr 23 | 1.47 | -0.8 | 1,528 | 2.5 | 0.49 | 1.01 | 9.0 | 5.4 |
+| Apr 24 | 0.91 | 2.3 | 196 | 3.9 | 0.37 | 0.66 | 5.5 | 3.6 |
 | Apr 25 | 1.08 | 1.2 | 280 | 3.8 | 0.38 | 0.64 | 6.3 | 4.1 |
 | Apr 28 | 1.21 | -0.1 | 113 | 3.8 | 0.35 | 0.69 | 5.9 | 3.7 |
 | Apr 29 | 1.03 | 1.1 | 161 | 3.6 | 0.33 | 0.68 | 6.5 | 3.3 |
