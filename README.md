@@ -4,6 +4,12 @@ An order book replay that looks like a battle. Buyers stand on the left, sellers
 
 It replays recorded **CME**, **Nasdaq** and **IEX** days. It is a study tool: there is no live feed, no account and no way to place an order.
 
+## Order Wars 556: every message, and the results for every day
+
+The [orderwars556](orderwars556) folder is the FIN 556 Group 8 version. It replays CME, Nasdaq and IEX message by message at nanosecond time, and holds finished statistics for each trading day. **Nothing to run:** choose **Code**, then **Download ZIP**, unzip, and open `orderwars556/index.html`.
+
+The rest of this page is about the original replay, which shows one picture per second.
+
 ## Play in one minute
 
 You need Python 3.9 or newer. Nothing to install.
