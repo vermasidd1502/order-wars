@@ -1,6 +1,6 @@
 # Results for every trading day
 
-Finished numbers for **44 trading days**, Feb 3 to Apr 22, 2025, regular hours (9:30 to 4:00 New York time). Open [`../index.html`](../index.html) for the interactive version, or [`daily_statistics.csv`](daily_statistics.csv) for Excel.
+Finished numbers for **50 trading days**, Feb 3 to Apr 30, 2025, regular hours (9:30 to 4:00 New York time). Open [`../index.html`](../index.html) for the interactive version, or [`daily_statistics.csv`](daily_statistics.csv) for Excel.
 
 These are descriptive statistics, not a trading strategy. Brackets are 95% intervals from resampling whole days.
 
@@ -10,30 +10,30 @@ A **burst** is a move of at least 2.5 NQ points within 5 ms.
 ![Volatility and bursts](fig1_days.png)
 
 ## The old price disappears in milliseconds
-After an NQ burst, how often is QQQ's earlier best price still there on Nasdaq? Average of 23 days and 33,508 bursts:
+After an NQ burst, how often is QQQ's earlier best price still there on Nasdaq? Average of 36 days and 41,054 bursts:
 
 | Reaction time | Old price still there |
 |---|---|
-| 3 ms | 70% [63, 76] |
-| 4 ms | 47% [40, 53] |
-| 5 ms | 24% [19, 29] |
-| 10 ms | 8% [6, 9] |
+| 3 ms | 66% [62, 71] |
+| 4 ms | 43% [38, 47] |
+| 5 ms | 22% [18, 25] |
+| 10 ms | 8% [7, 9] |
 
 Light needs about 3.9 ms from Chicago. The price is often gone sooner, because prices in New Jersey start moving at about the same time.
 
 ![Speed](fig2_speed.png)
 
 ## The heavier side of the book points to the next move
-When at least 90% of the size at QQQ's best prices is on the buy side, the next price change is up 66% of the time. When at least 90% is on the sell side, it is up 35% of the time. The next move is often smaller than the spread, so this is not a profit.
+When at least 90% of the size at QQQ's best prices is on the buy side, the next price change is up 66% of the time. When at least 90% is on the sell side, it is up 34% of the time. The next move is often smaller than the spread, so this is not a profit.
 
 ![Book imbalance](fig3_imbalance.png)
 
 ## Who moves first depends on the day
 We compared nine large stocks with NQ, 3 to 6 ms apart in each direction, about the time light needs to travel between them.
 
-- Calmer half of days: the stocks tend to move first on 8 of 14 days.
-- More volatile half: NQ tends to move first on 14 of 14 days.
-- Rank correlation between volatility and NQ moving first: 0.93, over 28 days.
+- Calmer half of days: the stocks tend to move first on 8 of 17 days.
+- More volatile half: NQ tends to move first on 17 of 17 days.
+- Rank correlation between volatility and NQ moving first: 0.94, over 34 days.
 
 This is correlation. It does not prove that one causes the other. The calm days are also mostly early in the sample.
 
@@ -86,8 +86,14 @@ Volatility is built from QQQ's 5-minute moves. Messages are in millions. A dash 
 | Mar 26 | 0.82 | -1.6 | 92 | 2.6 | 0.28 | 0.53 | 6.9 | 3.1 |
 | Mar 27 | 1.07 | -0.2 | 102 | 3.4 | 0.30 | 0.55 | 7.8 | 3.1 |
 | Mar 28 | 1.06 | -2.2 | 119 | 3.1 | 0.30 | 0.51 | 8.1 | 3.4 |
+| Mar 31 | 1.62 | 1.5 | 118 | 3.4 | 0.33 | 0.58 | 10.5 | 5.9 |
+| Apr 1 | 1.17 | 1.1 | 204 | 3.5 | 0.32 | 0.60 | 10.6 | 4.9 |
+| Apr 2 | 1.42 | 2.2 | 118 | 3.0 | 0.32 | 0.63 | 10.5 | 6.1 |
 | Apr 3 | 1.54 | -1.2 | 434 | 2.6 | 0.40 | 0.69 | 10.8 | 7.9 |
 | Apr 7 | 6.94 | 3.8 | 22,362 | 2.0 | 1.78 | 1.31 | 10.7 | 12.6 |
 | Apr 10 | 3.69 | -1.6 | 5,883 | 2.2 | 0.84 | 1.43 | 14.8 | 9.3 |
 | Apr 11 | 2.12 | 2.1 | 2,854 | 2.0 | 0.70 | 1.08 | 10.9 | 9.5 |
 | Apr 22 | 1.32 | 1.3 | 312 | 2.7 | 0.39 | 0.73 | 7.0 | 4.3 |
+| Apr 28 | 1.21 | -0.1 | 113 | 3.8 | 0.35 | 0.69 | 5.9 | 3.7 |
+| Apr 29 | 1.03 | 1.1 | 161 | 3.6 | 0.33 | 0.68 | 6.5 | 3.3 |
+| Apr 30 | 1.31 | 1.8 | 322 | 2.6 | 0.37 | 0.72 | 8.1 | 5.5 |
