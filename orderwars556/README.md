@@ -2,6 +2,8 @@
 
 Group 8's order-book replayer for CME, Nasdaq and IEX. Pick any day and any moment, and watch every exchange message at its real nanosecond timestamp. Plug in a strategy and its signals appear on the replay.
 
+**New here?** Read the two-page [walkthrough](WALKTHROUGH.pdf): every screen, every date, and how to add a strategy. The [results page](results/README.md) shows the main charts right here on GitHub.
+
 ## See the results (nothing to run)
 1. Download this repository: green **Code** button, then **Download ZIP**. Unzip it.
 2. Open `orderwars556/index.html` in a browser.
@@ -16,7 +18,7 @@ The replays and games in this copy use a **simulated** day, because exchange dat
 3. `python3 serve.py` opens the game with real replays. Any day opens on first use, in about a minute.
 4. Optional: `bash build_all.sh` prepares every day in advance. `python3 corr.py` prepares the correlation heatmaps, and `python3 xray.py` the X-ray and Speed Test.
 
-`python3 publish.py` refreshes `results/`. `python3 rank_days.py` lists your days from most to least volatile.
+`python3 publish.py` and then `python3 report.py` refresh `results/`. `python3 rank_days.py` lists your days from most to least volatile.
 
 ## Add your strategy
 Copy `strategies/demo_nq_jump.py`, change `on_message`, then run:
