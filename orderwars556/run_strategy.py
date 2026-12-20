@@ -3,7 +3,7 @@ Streams one day through a strategy and writes signals/<day>__<name>.csv. The gam
 Not using Python? Any program can write that CSV instead: ts_ns,side,symbol,price,note,until_ns
   ts_ns = nanoseconds since 1970 (UTC). side = BUY, SELL, EXIT, PULL_BID or PULL_ASK. price, note and until_ns may be empty; until_ns ends a PULL."""
 import argparse, csv, heapq, importlib.util, sys, time; from engine import *; from config import CME_TO_NJ_MS; from strategies.base import Message
-def stream(day,lo,hi,st,step=60*S):
+def stream(day,lo,hi,st,step=900*S):
     """messages in arrival order in New Jersey: CME ones are delayed by CME_TO_NJ_MS"""
     late=int(CME_TO_NJ_MS*MS); src=[]
     def feed(sym,want,ven,name,delay):
