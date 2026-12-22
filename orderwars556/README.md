@@ -16,7 +16,7 @@ The replays and games in this copy use a **simulated** day, because exchange dat
 1. `pip install numpy pyarrow pandas`
 2. Open `config.py` and set `DATA` and the file names to where your parquet files are.
 3. `python3 serve.py` opens the game with real replays. Any day opens on first use, in about a minute.
-4. Optional: `bash build_all.sh` prepares every day in advance. `python3 corr.py` prepares the correlation heatmaps, and `python3 xray.py` the X-ray and Speed Test.
+4. Optional: `bash build_all.sh` prepares every day in advance. `python3 bench.py` prepares the prices the One screen compares with, `python3 tape.py` every trade for the live chart, `python3 spread.py` how far the bid-ask spread stretches and how fast it snaps back, `python3 corr.py` prepares the correlation heatmaps, and `python3 xray.py` the X-ray and Speed Test.
 
 `python3 publish.py` and then `python3 report.py` refresh `results/`. `python3 rank_days.py` lists your days from most to least volatile.
 
@@ -45,6 +45,7 @@ Your code gets one message at a time, in the order a trader in New Jersey would 
 ## Screens
 | Group | Screen | Shows |
 |---|---|---|
+| Start here | **One screen** | Everything on one day and one clock: the day map (price, bursts, icebergs, hidden orders, sweeps, vanishing walls, absorption), the **live chart** (every QQQ or NQ trade as it happens, or candles, with the patterns drawn at their price; drag to look back, click to replay from there), both arenas, **how elastic the spread is** (wider when the price moves more, and how fast it snaps back), the order book on three venues, what just happened and what usually follows, and the day's numbers. **Compared with** sets the benchmark: NQ, ES, the leveraged funds, eight big stocks, the usual day, the day before, or the most similar earlier day |
 | Watch | **Big Picture** | Two arenas on one clock, with the nearest support and resistance. Arena 1 is the whole battle: the armies at five prices a side, walls, commanders and a map of big levels. Arena 2 is the bid against the ask under a microscope: soldiers, the gap, trades and hidden orders, four updates a second |
 | | **Close-up** | The front line at the bid and ask, slowed down to single messages: the soldiers, the gap, a price ladder, an iceberg finder, hidden orders, sweeps and walls that vanish. **Single messages at this moment** takes you here from the Big Picture |
 | | Replay | Every message on three exchanges, the message tape, the trip from Chicago to New Jersey, and strategy signals |
@@ -55,8 +56,9 @@ Your code gets one message at a time, in the order a trader in New Jersey would 
 | | Day X-ray | Six charts: message gaps, price lifetimes, book imbalance, spreads, volatility by time scale, buying pressure. Compare any two days |
 | | Speed Test | How long QQQ's old price survives after NQ jumps, for any reaction time |
 | | Correlations | Heatmaps of what moves together, and who moves before or after NQ |
+| | Pattern Map | When icebergs, hidden orders, sweeps and vanishing walls happen, and what the price does next |
 
-Keys on Replay and Close-up: space plays, and the arrow keys step one message.
+Keys: space plays. On the One screen the arrow keys move ten seconds, T makes the live chart fill the window and F makes it fullscreen; on Replay and Close-up they step one message.
 
 ## Support, resistance and order patterns
 Support and resistance are prices where trading slowed or turned before: earlier days' highs, lows and busiest prices, today's open, first-half-hour range, average price, confirmed turning points, and large orders waiting on IEX. A level appears only once it could have been known. They are places to watch, not predictions.

@@ -6,7 +6,7 @@ const mmName=k=>(MM.names[k]||[k])[0],mmUnit=k=>(MM.names[k]||['',''])[1],
  mmFmt=(k,v)=>{if(v==null)return'–';const u=mmUnit(k);return u==='%'?v.toFixed(2)+'%':u==='bp'?v.toFixed(2)+' bp':u==='ms'?v.toFixed(2)+' ms':Math.round(v).toLocaleString('en-US')},
  mmEl=(t,txt,css)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(css)e.style.cssText=css;return e},
  mmCard=(title)=>{const c=mmEl('div',null,`border:1px solid ${C.line};border-radius:8px;padding:10px 12px;min-width:0`);c.append(mmEl('div',title,`color:${C.gold};font-weight:600;margin-bottom:6px`));return c},
- mmDay=d=>{const b=mmEl('button',dname(d),'margin:0 4px 0 0;padding:1px 8px');b.onclick=()=>{$('mday').value=d;mmDraw()};return b},
+ mmDay=d=>{const b=mmEl('button',dname(d),'margin:0 4px 0 0;padding:1px 8px');b.onclick=()=>{$('memday').value=d;mmDraw()};return b},
  mmWatch=d=>{const a=mmEl('a','watch');a.href=`bigpicture/index.html?day=${d}&at=09:45:00`;a.style.marginLeft='6px';return a},
  mmNote=d=>{try{return localStorage.getItem('ow556note:'+d)||''}catch(e){return''}};
 
@@ -14,12 +14,12 @@ async function mmInit(){
  if(!window.MEMORY)try{await load('results/memory.js')}catch(e){}
  if(!window.NOTES)try{await load('results/notes.js')}catch(e){}
  MM=window.MEMORY;if(!MM){$('mnote').textContent='No memory file yet. Run: python3 memory.py';return}
- const s=$('mday');if(!s.options.length){for(const d of MM.days)s.append(new Option(dname(d)+(lab(d)?`: ${lab(d)[0]}`:''),d));s.value=window.DY&&MM.days.includes(DY.day)?DY.day:MM.days.at(-1)}
+ const s=$('memday');if(!s.options.length){for(const d of MM.days)s.append(new Option(dname(d)+(lab(d)?`: ${lab(d)[0]}`:''),d));const d1=window.oneState&&oneState().day;s.value=MM.days.includes(d1)?d1:MM.days.at(-1)}
  const sc=MM.score;$('mnote').textContent=sc.n?`Memory check: on ${sc.wins} of ${sc.n} days, tomorrow's volatility guessed from similar earlier days beat simply "same as today" (average miss ${sc.memory} vs ${sc.naive}). ${sc.wins*2>sc.n?'Memory is helping.':'Not better yet: shown so we stay honest.'}`:'';
  mmDraw();mmBook()}
 
 function mmDraw(){
- const d=$('mday').value,o=MM.memory[d],i=MM.days.indexOf(d),box=$('mbox');box.replaceChildren();
+ const d=$('memday').value,o=MM.memory[d],i=MM.days.indexOf(d),box=$('mbox');box.replaceChildren();
  const a=mmCard(`What stood out on ${dname(d)}`);
  if(i<5)a.append(mmEl('div','Too early: the memory needs five earlier days.',`color:${C.sub}`));
  else if(!o.standout.length)a.append(mmEl('div','A normal day: nothing more than 1.5 spreads away from the earlier days.',`color:${C.sub}`));
@@ -46,5 +46,5 @@ function mmSave(){
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['window.NOTES='+JSON.stringify(o,null,1)+';\n'],{type:'text/javascript'}));a.download='notes.js';a.click();
  $('mnote').textContent='Downloaded notes.js. Put it in the results folder to share the notes with the team.'}
 
-$('mday').onchange=mmDraw;
+$('memday').onchange=mmDraw;
 {const show3=show;show=t=>{show3(t);if(t==='days')mmInit()}}

@@ -6,7 +6,7 @@ It replays recorded **CME**, **Nasdaq** and **IEX** days. It is a study tool: th
 
 ## Order Wars 556: every message, and the results for every day
 
-The [orderwars556](orderwars556) folder is the FIN 556 Group 8 version. It replays CME, Nasdaq and IEX message by message at nanosecond time, and holds finished statistics for each trading day. **Nothing to run:** choose **Code**, then **Download ZIP**, unzip, and open `orderwars556/index.html`.
+The [orderwars556](orderwars556) folder is the FIN 556 Group 8 version. It replays CME, Nasdaq and IEX message by message at nanosecond time, and holds finished statistics for each trading day. It opens on one screen: a live chart of every trade with the icebergs marked, two battle arenas, the order book on three venues, and how far the bid-ask spread stretches and how fast it snaps back. **Nothing to run:** choose **Code**, then **Download ZIP**, unzip, and open `orderwars556/index.html`.
 
 The rest of this page is about the original replay, which shows one picture per second.
 

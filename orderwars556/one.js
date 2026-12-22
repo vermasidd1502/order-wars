@@ -1,0 +1,125 @@
+/* One screen: one day and one clock drive the day map, the live chart (chart.js), both arenas, the order book, the event feed and the day's numbers.
+   The arenas are the Big Picture page in a frame (bigpicture/embed.js); it owns the clock and reports it five times a second.
+   Data: results/patterns.js and results/memory.js (counts and averages), plus data/bench_<day>.js and data/pic_<day>.js when the real data is here.
+   Uses fit, txt, C, load, sgn (game.js), dname, lab, RES, DEMO (hft.js), dv, sq (corr.js), KC (close.js). */
+(()=>{'use strict';
+const DEMOARENA='20000106',NBX=78,SECS=23400,pct=(v,n=2)=>v==null?'–':sgn(v,n)+'%',n0=v=>Math.round(v).toLocaleString('en-US'),iso=d=>`${d.slice(0,4)}-${d.slice(4,6)}-${d.slice(6)}`,
+ clk=(i,s=true)=>{const t=34200+Math.max(0,i),h=Math.floor(t/3600);return`${(h+11)%12+1}:${String(Math.floor(t/60)%60).padStart(2,'0')}${s?':'+String(Math.floor(t%60)).padStart(2,'0'):''}`},hms24=i=>{const t=34200+i;return[t/3600,t/60%60,t%60].map(x=>String(Math.floor(x)).padStart(2,'0')).join(':')};
+// the benchmarks QQQ can be held against: things that should move with it, or QQQ itself on other days
+const BIG8='NVDA AAPL MSFT AMZN META GOOGL TSLA AVGO'.split(' '),PARTNER={NQ:['NQ futures',C.nq],ES:['ES futures','#8f9df0'],TQQQ:['TQQQ ÷ 3','#c3ccd0'],SQQQ:['SQQQ ÷ −3','#c3ccd0'],BIG8:['eight big stocks','#c3ccd0']};
+const LANES=[['NQ bursts',null],['Icebergs',['NQ ice','Nasdaq ice']],['Large hidden orders',['Nasdaq hidden']],['Sweeps',['NQ sweep','Nasdaq sweep']],['Vanishing walls',['IEX ghost']],['Absorption',['Nasdaq absorb']]];
+const LTIP={'NQ bursts':'NQ moved 2.5 points or more within 5 ms','Icebergs':'far more traded at one price than it ever showed','Large hidden orders':'2,000 or more shares traded against orders that were never shown','Sweeps':'one side took 4 or more prices at once','Vanishing walls':'a large IEX order left within 2 seconds without trading','Absorption':'30 one-sided seconds that did not move the price'};
+let days=[],real=new Set(),day=null,B=null,ev=[],lanes=[],cmp='NQ',base=null,clock1=0,state=null,pending=null,tok=0,btok=0,frameDay=null,ready=false,resume=true,sent=0,MEM=null,PAT=null,G=null;
+const file=(d,n)=>d===DEMO?`demo/${n}_${DEMOARENA}.js`:`data/${n}_${d}.js`,fkey=d=>d===DEMO?DEMOARENA:d;
+async function get(d,n,v){const k=fkey(d);if(!(window[v]||{})[k]&&(d===DEMO||real.has(d)))try{await load(file(d,n))}catch(e){}return(window[v]||{})[k]||null}
+const earlier=d=>days.filter(x=>x!==DEMO&&x<d),mean=a=>{a=a.filter(v=>v!=null);return a.length?a.reduce((x,y)=>x+y,0)/a.length:null};
+// ---- counts in five-minute boxes
+const hasNQ=d=>d===DEMO||(RES.day[d]||{}).bursts!=null;                              // some days have no futures file: then icebergs and sweeps count Nasdaq only, on both sides of a comparison
+function boxes(d,b,e,nq=hasNQ(d)){return LANES.map(([n,k])=>{
+ if(k&&!nq)k=k.filter(x=>!x.startsWith('NQ '));
+ if(!k){if(b&&b.burst){const o=Array(NBX).fill(0);b.burst.forEach((v,i)=>o[Math.min(NBX-1,i/5|0)]+=v);return o}const h=((RES.day[d]||{}).min||{}).burst_min;return h?Array.from({length:NBX},(_,i)=>5*h[Math.min(h.length-1,i/6|0)]):null}
+ if(d===DEMO){const o=Array(NBX).fill(0);for(const x of e||[])if(k.includes(x[7]+' '+x[1]))o[Math.min(NBX-1,Math.floor(x[0]/3e11))]++;return o}
+ if(!PAT||!PAT.days.includes(d))return null;return Array.from({length:NBX},(_,i)=>k.reduce((s,q)=>s+(PAT.tod[q]?PAT.tod[q][d][i]:0),0))})}
+function usualBoxes(d){const nq=hasNQ(d),E=earlier(d).filter(x=>!nq||hasNQ(x));if(E.length<5)return null;const all=E.map(x=>boxes(x,null,null,nq));return LANES.map((_,j)=>{const r=all.map(a=>a[j]).filter(Boolean);return r.length?Array.from({length:NBX},(_,i)=>mean(r.map(a=>a[i]))):null})}
+// ---- percent moves since the open, once a minute
+const since=a=>{if(!a)return null;const z=a.find(v=>v!=null);return a.map(v=>v==null?null:100*(v/z-1))};
+function partner(b,k){if(!b)return null;const s=b.sym;if(k==='BIG8'){const r=BIG8.filter(x=>s[x]).map(x=>since(s[x]));return r.length?r[0].map((_,i)=>mean(r.map(a=>a[i]))):null}
+ if(!s[k])return null;const r=since(s[k]);if(k!=='TQQQ'&&k!=='SQQQ')return r;
+ const L=k==='TQQQ'?3:-3,p=(window.BENCHPREV||{})[b.day],o=s.QQQ.find(v=>v!=null),g=p?o/p-1:0;return r.map(v=>v==null?null:v*(1+L*g)/(L*(1+g)))}   // the fund targets 3 times the move from yesterday's close, so the overnight gap is undone first
+const likeOf=d=>((MEM&&MEM.memory[d]||{}).like||[])[0],prevOf=d=>earlier(d).at(-1);
+async function setBase(){const k=++btok,d=day;let o=null;lanes=boxes(d,B,ev);
+ if(PARTNER[cmp]){const l=partner(B,cmp);o={kind:'partner',name:PARTNER[cmp][0],short:cmp==='BIG8'?'big stocks':cmp,color:PARTNER[cmp][1],line:l};if(l&&B){const q=since(B.sym.QQQ);o.gap=q.map((v,i)=>v==null||l[i]==null?null:100*(v-l[i]))}}
+ else if(cmp==='USUAL'){o={kind:'usual',name:'the usual day so far',lanes:usualBoxes(d),band:(window.USUAL||{})[d]||null}}
+ else if(cmp==='PREV'||cmp==='LIKE'){const x=cmp==='PREV'?prevOf(d):(likeOf(d)||{}).day;if(x&&d!==DEMO){const b=await get(x,'bench','BENCH');if(k!==btok||d!==day)return;o={kind:'day',day:x,name:dname(x),color:'#c3ccd0',line:b?since(b.sym.QQQ):null,lanes:boxes(x,b,null,hasNQ(d)&&hasNQ(x))};lanes=boxes(d,B,ev,hasNQ(d)&&hasNQ(x))}}
+ base=o;map();say();numbers()}
+function picker(){const s=$('ocmp'),u=earlier(day).length>=5&&day!==DEMO,p=prevOf(day),l=likeOf(day),g=(t,a)=>{const e=document.createElement('optgroup');e.label=t;for(const[v,n,ok]of a){const o=new Option(n,v);o.disabled=!ok;e.append(o)}return e};
+ s.replaceChildren(g('Should move with QQQ',Object.entries(PARTNER).map(([k,[n]])=>[k,n[0].toUpperCase()+n.slice(1),!!partner(B,k)])),g('QQQ on other days',[['USUAL','The usual day so far',u],['PREV','The day before'+(p&&day!==DEMO?`: ${dname(p)}`:''),!!p&&day!==DEMO],['LIKE','Most similar earlier day'+(l?`: ${dname(l.day)}`:''),!!l]]),new Option('Nothing','NONE'));
+ const ok=[...s.options].find(o=>o.value===cmp&&!o.disabled)||[...s.options].find(o=>!o.disabled&&o.value!=='NONE')||[...s.options].at(-1);cmp=ok.value;s.value=cmp}
+// ---- drawing: the strip of days
+function strip(){const[g,w,h]=fit($('ostrip'),46),D=days.filter(d=>d!==DEMO),v=D.map(d=>(RES.day[d]||{}).vol||0),mx=Math.max(1e-9,...v.map(Math.sqrt)),cw=w/Math.max(1,days.length);
+ days.forEach((d,i)=>{const on=d===day,z=d===DEMO?.4:Math.sqrt((RES.day[d]||{}).vol||0)/mx,y=4+(h-22)*(1-z);g.fillStyle=on?C.gold:real.has(d)||d===DEMO?'#7f959c':'#4a5a62';g.fillRect(i*cw+1,y,Math.max(2,cw-2),h-18-y);
+  if(d!==DEMO&&(i===0||d.slice(4,6)!==(days[i-1]||'').slice(4,6)||days[i-1]===DEMO))txt(g,['Jan','Feb','Mar','Apr','May'][+d.slice(4,6)-1]||'',i*cw+1,h-3,C.sub,12)});
+ $('ostrip')._cw=cw}
+// ---- drawing: the day map
+function map(){if(tab!=='one'||!day)return;const c=$('omap'),nar=c.clientWidth<720,L=nar?92:138,R=nar?62:176,gapOn=!!(base&&base.gap),T=8,PH=B?112:26,lh=17,y1=T+PH+8+(gapOn?lh+3:0),[g,w,h]=fit(c,y1+LANES.length*(lh+3)+22),pw=w-L-R,X=s=>L+pw*Math.max(0,Math.min(1,s/SECS)),cx=X(clock1);
+ const q=B?since(B.sym.QQQ):null,ln=base&&base.line,bd=base&&base.band,m=Math.min(390,Math.max(0,Math.floor((clock1+1)/60)));
+ g.fillStyle=C.bg;g.fillRect(L,T,pw,PH);
+ if(q){const all=[...q,...(ln||[]),...(bd?bd.flatMap(v=>[v,-v]):[])].filter(v=>v!=null);let lo=Math.min(0,...all),hi=Math.max(0,...all);const pd=(hi-lo)*.08||.1;lo-=pd;hi+=pd;const Y=v=>T+PH*(1-(v-lo)/(hi-lo));
+  if(bd){g.fillStyle='rgba(163,179,181,.16)';g.beginPath();bd.forEach((v,i)=>g[i?'lineTo':'moveTo'](X(i*300),Y(v)));for(let i=bd.length-1;i>=0;i--)g.lineTo(X(i*300),Y(-bd[i]));g.fill()}
+  g.strokeStyle=C.line;g.lineWidth=1;g.beginPath();g.moveTo(L,Y(0));g.lineTo(L+pw,Y(0));g.stroke();
+  const st=[.05,.1,.25,.5,1,2,5,10].find(s=>(hi-lo)/s<=4)||20;for(let v=Math.ceil(lo/st)*st;v<=hi;v+=st)txt(g,Math.abs(v)<1e-9?'open':sgn(v,st<.1?2:st<1?(st===.25?2:1):0)+'%',L-6,Y(v)+4,C.sub,12,'right');
+  const draw=(a,col,lw)=>{for(const[f,t,al]of[[0,m,1],[m,390,.3]]){g.globalAlpha=al;g.strokeStyle=col;g.lineWidth=lw;g.lineJoin='round';g.beginPath();let p=0;for(let i=f;i<=t;i++)if(a[i]!=null)g[p++?'lineTo':'moveTo'](X(i*60),Y(a[i]));g.stroke()}g.globalAlpha=1};
+  if(ln)draw(ln,base.color,base.kind==='partner'?4:2);draw(q,C.qqq,1.8);
+  const lab2=[[C.qqq,'QQQ',q[m]]];if(ln)lab2.push([base.color,base.kind==='day'?`QQQ ${base.name}`:base.name,ln[m]]);if(!nar)lab2.forEach(([k,n,v],i)=>{g.fillStyle=k;g.fillRect(L+pw+12,T+8+i*38,10,10);txt(g,n,L+pw+28,T+18+i*38,C.ink,13);txt(g,pct(v)+' since the open',L+pw+28,T+34+i*38,C.sub,12)});if(bd&&!nar)txt(g,'Grey: usual distance',L+pw+12,T+56,C.sub,12)}
+ else txt(g,day!==DEMO&&!real.has(day)?'Prices of real days stay on the team’s computers. The counts below are real.':'No price file for this day. Run bench.py.',L+pw/2,T+PH/2,C.sub,13,'center');
+ if(gapOn){const y=T+PH+8,s=base.gap.map(v=>Math.abs(v||0)).sort((a,b)=>a-b),mx=Math.max(1,s[Math.floor(s.length*.97)]);txt(g,nar?'Gap':'Gap to '+base.short,L-6,y+13,C.ink,13,'right');for(let i=1;i<=390;i++){g.globalAlpha=i<=m?1:.35;g.fillStyle=base.gap[i]==null?C.bg:dv(base.gap[i]/mx);g.fillRect(X((i-1)*60),y,pw/390+.6,lh)}g.globalAlpha=1;const z=base.gap[m];if(!nar)txt(g,z==null?'':`${sgn(z,1)} bp now`,L+pw+12,y+13,C.sub,12)}
+ const cw=pw/NBX,now=Math.floor(clock1/300);
+ LANES.forEach(([n],j)=>{const y=y1+j*(lh+3),a=lanes[j],b=base&&base.lanes&&base.lanes[j];txt(g,nar?n.replace('Large hidden orders','Hidden').replace('Vanishing walls','Walls gone'):n,L-6,y+13,C.ink,13,'right');if(!a){txt(g,'not measured this day',L+6,y+13,C.sub,12);return}
+  const mx=Math.max(1,a.slice().sort((x,z)=>x-z)[Math.floor(NBX*.96)]);a.forEach((v,i)=>{g.globalAlpha=i<=now?1:.4;g.fillStyle=b?dv(Math.log2((v+.5)/(b[i]+.5))/2.5):sq(Math.sqrt(v/mx));g.fillRect(L+i*cw,y,Math.max(1,cw-1),lh)});g.globalAlpha=1;
+  const t=j===0&&day!==DEMO&&(RES.day[day]||{}).bursts!=null?RES.day[day].bursts:a.reduce((x,z)=>x+z,0);txt(g,b&&!nar?`${n0(t)}, against ${n0(b.reduce((x,z)=>x+z,0))}`:n0(t)+(nar?'':' in the day'),L+pw+12,y+13,C.sub,12)});
+ for(let k=0;k<=6;k++){const s=k===6?SECS:1800+k*3600;if(nar&&k%2)continue;txt(g,k===6?'4:00':clk(s,false),X(s),h-5,C.sub,12,k===6?'right':'center')}if(!nar)txt(g,'9:30',L,h-5,C.sub,12);
+ g.strokeStyle=C.ink;g.lineWidth=1.5;g.beginPath();g.moveTo(cx,T-6);g.lineTo(cx,h-18);g.stroke();const vw=CHART.view();if(vw&&B){g.fillStyle=C.gold;g.fillRect(X(vw[0]),T+PH-3,Math.max(3,X(vw[1])-X(vw[0])),3)}G={L,pw,cw,y1,lh,gapY:gapOn?T+PH+8:null,PB:T+PH,q,ln}}
+// ---- one plain sentence about the comparison, using only what was known by now
+function say(){const p=$('osay'),q=B?since(B.sym.QQQ):null,m=Math.min(390,Math.max(0,Math.floor((clock1+1)/60)));let s='';
+ if(q&&q[m]!=null){const at=clk(m*60,false);if(!base)s=`At ${at}, QQQ is ${pct(q[m])} from its open.`;
+  else if(base.gap&&base.gap[m]!=null){const z=base.gap[m],o=base.gap.slice(1,m+1).filter(v=>v!=null).map(Math.abs).sort((a,b)=>a-b),md=o.length?o[o.length>>1]:null;s=`At ${at}, QQQ is ${Math.abs(z)<.05?'level with':`${Math.abs(z).toFixed(1)} bp ${z>0?'above':'below'}`} ${base.name}, both measured from the open.${m>=10&&md!=null?` The middle gap so far today is ${md.toFixed(1)} bp.`:''}`}
+  else if(base.kind==='usual'){const u=base.band&&base.band[Math.min(78,Math.floor(m/5))];s=`At ${at}, QQQ is ${pct(q[m])} from its open.${u!=null?` On earlier days it was usually ${u.toFixed(2)}% away by this time, up or down.`:''} Below, orange means more than usual and blue means less.`}
+  else if(base.kind==='day'&&base.line)s=`At ${at}, QQQ is ${pct(q[m])} from its open. On ${base.name} it was ${pct(base.line[m])}. Below, orange means more than that day and blue means less.`}
+ else if(base&&base.lanes)s=`Orange means more than ${base.name}, blue means less.`;
+ if(!hasNQ(day))s+=' No futures file for this day, so icebergs and sweeps count Nasdaq only.';if(p.textContent!==s)p.textContent=s}
+// ---- the order book on three venues
+function ladder(){const t=$('olad');if(!t.rows.length){t.innerHTML='<tr><th colspan="4">NQ futures, CME</th></tr><tr></tr><tr><th colspan="4">QQQ, Nasdaq</th></tr><tr></tr><tr><th colspan="4">QQQ, IEX</th></tr><tr></tr><tr></tr><tr></tr><tr></tr><tr></tr>';for(const i of[1,3,5,6,7,8,9])for(let k=0;k<4;k++)t.rows[i].insertCell()}
+ const put=(i,r,mx,d=2)=>{const c=t.rows[i].cells,v=r?[r[1],r[0],r[2],r[3]]:[];const show=[v[0]?n0(v[0]):'',v[1]!=null&&v[0]?v[1].toFixed(d):'–',v[2]!=null&&v[3]?v[2].toFixed(d):'–',v[3]?n0(v[3]):''];show.forEach((s,k)=>{if(c[k].textContent!==s)c[k].textContent=s});for(const[k,z,dir,col]of[[0,v[0],'left','95,207,109'],[3,v[3],'right','240,100,92']])c[k].style.background=z?`linear-gradient(to ${dir},rgba(${col},.32) ${Math.round(100*z/mx)}%,transparent 0)`:''};
+ const nq=B&&B.nq;if(nq&&!nq.b){let c=0;nq.b=nq.bid.map(v=>c+=v)}const s=Math.min(SECS-1,Math.floor(clock1));let r=nq?[nq.b[s]*nq.tick,nq.bs[s],(nq.b[s]+nq.gap[s])*nq.tick,nq.az[s]]:null;put(1,r,r?Math.max(r[1],r[3]):1);
+ const st=state&&state.day===arenaDay()?state:null,f=st&&st.front;r=f?[f[0]/100,f[2],(f[0]+f[1])/100,f[3]]:null;put(3,r,r?Math.max(r[1],r[3]):1);
+ const b=st?st.bids:[],a=st?st.asks:[],mx=Math.max(1,...b.map(x=>x[1]),...a.map(x=>x[1]));for(let i=0;i<5;i++)put(5+i,b[i]||a[i]?[(b[i]||[0])[0],(b[i]||[0,0])[1],(a[i]||[0])[0],(a[i]||[0,0])[1]]:null,mx);
+ if(st){for(const[e,k]of[[b,1],[a,2]])if(!e.length)t.rows[5].cells[k].textContent=k===1?'no buyers':'no sellers'}
+ const w=(d=>d?'Buyers on the left, sellers on the right. NQ and Nasdaq show their best price only; IEX shows five.':'Order books of real days stay on the team’s computers.')(st||nq);if($('oladn').textContent!==w)$('oladn').textContent=w}
+// ---- what just happened, and what usually follows
+const side=(e,b,s)=>e[2]>0?b:s,unit=e=>e[7]==='NQ'?'contracts':'shares';
+const words=e=>{const[,k,,p,n,x,len,v]=e,P=Number(p).toFixed(2);return k==='ice'?`${v} iceberg-like refill: ${side(e,'buyers','sellers')} held ${P} while ${n0(n)} ${unit(e)} traded. It never showed more than ${n0(x)}.`:k==='hidden'?`Nasdaq large hidden order: ${n0(n)} shares traded at ${P} against orders nobody could see.`:k==='sweep'?`${v} sweep: ${side(e,'buyers','sellers')} took ${x} prices at once, ${n0(n)} ${unit(e)}, to ${P}.`:k==='ghost'?`IEX wall vanished: ${n0(n)} shares to ${side(e,'buy','sell')} at ${P} left after ${n0(len/1e6)} ms without trading.`:`Absorption: 30 seconds of one-sided trading, but ${side(e,'buyers','sellers')} held near ${P}.`};
+const next=e=>{if(!PAT)return'';const r=(PAT.resp[e[7]+' '+e[1]]||[])[3],b=PAT.base[3];if(!r)return'';if(r[1]){const v=r[0]/r[1],w=e[1]==='sweep'?'the side that swept':e[1]==='ghost'?'the side the wall was on':'the side that held';return`One second later QQQ has moved ${Math.abs(v).toFixed(2)} bp ${v>=0?'toward':'against'} ${w}, on average over ${PAT.days.length} days.`}return r[3]&&b[3]?`In the next second QQQ moves ${((r[2]/r[3])/(b[2]/b[3])).toFixed(1)} times as much as at a random moment, over ${PAT.days.length} days.`:''};
+let feedSig='';
+function feed(){const t=(clock1+1)*1e9,box=$('ofeed');let j=0;while(j<ev.length&&ev[j][0]<=t)j++;const l=ev.slice(Math.max(0,j-5),j).reverse(),sig=day+j+'|'+l.map(e=>t-e[0]<1e10?1:0).join('');if(sig===feedSig)return;feedSig=sig;
+ if(!l.length){box.replaceChildren(Object.assign(document.createElement('p'),{className:'sub',textContent:ev.length?'Nothing yet today. Press Next event to jump to the first one.':day===DEMO||real.has(day)?'No events found this day.':'Single events of real days stay on the team’s computers. The day map above shows how many there were.'}));return}
+ box.replaceChildren(...l.map((e,i)=>{const b=document.createElement('button');b.className='of'+(t-e[0]<1e10?'':' old');const c=document.createElement('i');c.style.background=KC[e[1]];const s=document.createElement('small');s.textContent=clk(e[0]/1e9);const d=document.createElement('div');d.textContent=words(e);const n=i<2?next(e):'';if(n){const m=document.createElement('em');m.textContent=n;d.append(m)}b.append(c,s,d);b.title='Go to this moment';b.onclick=()=>seek(e[0]/1e9-2);return b}))}
+// ---- the day's numbers, always beside something to compare them with
+function numbers(){const box=$('onum'),V=d=>d===DEMO?((B&&B.num)||{}):(MEM&&MEM.values[d])||{},v=V(day),E=earlier(day),two=base&&base.kind==='day'?base.day:null,add=(o,k)=>k.length&&k.every(x=>o[x]!=null)?k.reduce((s,x)=>s+o[x],0):null;
+ const M=[['Volatility',['vol'],x=>x.toFixed(2)+'%'],['High to low',['range'],x=>x.toFixed(2)+'%'],['NQ bursts',['bursts'],n0],['QQQ answers NQ in',['react_ms'],x=>x.toFixed(1)+' ms'],['Icebergs',['NQ ice','Nasdaq ice'],n0],['Volume against hidden orders',['hidden'],x=>x.toFixed(1)+'%'],['Sweeps',['NQ sweep','Nasdaq sweep'],n0],['Vanishing walls',['IEX ghost'],n0]];
+ $('onumh').textContent=day===DEMO?'The simulated day in numbers':`${dname(day)} in numbers`;
+ box.replaceChildren(...M.map(([n,k,f])=>{const d=document.createElement('div');k=k.filter(y=>v[y]!=null&&(!two||V(two)[y]!=null||k.length<2));const x=add(v,k),u=two?add(V(two),k):E.length>=5?mean(E.map(e=>add(V(e),k))):null,a=document.createElement('span'),b=document.createElement('b'),s=document.createElement('small');a.textContent=n;b.textContent=x==null?'–':f(x);s.textContent=u==null?(day===DEMO?'':x==null?'not measured':two?`not measured on ${dname(two)}`:'too early to compare'):two?`${f(u)} on ${dname(two)}`:`usually ${f(u)}`;d.append(a,b,s);return d}));
+ const m=$('omem'),o=MEM&&MEM.memory[day];m.replaceChildren();if(o&&o.like.length){m.append('Most like: ');for(const l of o.like){const b=document.createElement('button');b.textContent=dname(l.day);b.onclick=()=>setDay(l.day);m.append(b)}if(o.records.length)m.append(document.createElement('br'),`New records that day: ${o.records.slice(0,4).map(r=>MEM.names[r.k][0]).join(', ')}${o.records.length>4?` and ${o.records.length-4} more`:''}.`)}}
+// ---- the clock and the arenas
+const arenaDay=()=>iso(fkey(day)),hasArena=d=>d===DEMO||real.has(d),send=m=>{const f=$('oarena');if(ready&&f.contentWindow)f.contentWindow.postMessage(m,location.protocol==='file:'?'*':location.origin)};
+function arena(at){const f=$('oarena'),ok=hasArena(day);f.hidden=!ok;CHART.hide(!ok);$('onoarena').hidden=ok;$('oladbox').hidden=!ok;for(const b of['oplay','ospd','oev'])$(b).disabled=!ok;$('olink').parentNode.hidden=!ok;if(!ok){$('onoarena').textContent=`The replay of ${dname(day)} uses exchange data that cannot be posted here, so it stays on the team’s computers. Everything above and the numbers below are real. To see the chart and the arenas move, choose the simulated day.`;send({ow556do:'play',on:false});return}
+ pending={day:arenaDay(),i:at||0,t:performance.now()};if(!f.src){f.src=`bigpicture/index.html?embed=1&day=${arenaDay()}&at=${hms24((at||0)+1)}`;return}send({ow556do:'day',day:arenaDay(),i:at||0,playing:true,speed:+$('ospd').value})}
+function seek(i){i=Math.max(0,Math.min(SECS-1,Math.round(i)));clock1=i;CHART.clock(i,!!(state&&state.playing),+$('ospd').value);if(hasArena(day)){pending={day:arenaDay(),i,t:performance.now()};const n=performance.now();clearTimeout(seek.t);const go=()=>{sent=performance.now();send({ow556do:'seek',i})};n-sent>250?go():seek.t=setTimeout(go,250)}tick(true)}
+function tick(force){$('oclk').textContent=clk(clock1+1);if(!document.hidden||force){map();say();ladder();feed();ELASTIC.draw(hasArena(day)?clock1:SECS,CHART.state().sym)}if(hasArena(day))$('olink').href=`#/close?day=${day}&at=${hms24(clock1+1)}`}
+addEventListener('message',e=>{const f=$('oarena'),m=e.data||{};if(m.ow556!=='state'||!f.contentWindow||e.source!==f.contentWindow)return;if(!ready){ready=true;if(tab!=='one'){send({ow556do:'play',on:false});return}if(day&&m.day!==arenaDay()&&hasArena(day)){arena(clock1);return}}
+ if(m.h&&Math.abs((parseFloat(f.style.height)||0)-m.h)>1&&m.h>100)f.style.height=m.h+'px';if(!day||m.day!==arenaDay())return;
+ if(pending){if(pending.day===m.day&&m.i<pending.i-3&&performance.now()-pending.t<4000)return;if(pending.day===m.day&&m.i>pending.i+90&&performance.now()-pending.t<1500)return;pending=null}
+ const moved=Math.floor(m.i)!==Math.floor(clock1);state=m;clock1=m.i;CHART.clock(m.i,m.playing,m.speed);$('oplay').textContent=m.playing?'Pause':'Play';if(document.activeElement!==$('ospd')&&[...$('ospd').options].some(o=>+o.value===m.speed))$('ospd').value=m.speed;if(tab==='one'){if(moved)tick();else ladder()}});
+async function setDay(d,at=0){const k=++tok;day=d;state=null;B=null;ev=[];feedSig='';clock1=at;$('oday').value=d;try{if(d!==DEMO)localStorage.setItem('owday',d)}catch(e){}arena(at);strip();if(hasArena(d)){CHART.set(d,hasNQ(d));CHART.clock(at,false,1)}ELASTIC.set(d);
+ const[b,p]=await Promise.all([get(d,'bench','BENCH'),get(d,'pic','PIC')]);if(k!==tok)return;B=b;ev=((p||{}).events||[]).slice().sort((a,z)=>a[0]-z[0]);lanes=boxes(d,B,ev);picker();feedSig='';const i=days.indexOf(d);$('oprev').disabled=i<=0;$('onext').disabled=i>=days.length-1;await setBase();tick(true)}
+let once=null;const init=()=>once=once||(async()=>{for(const[f,v]of[['results/patterns.js','PATTERNS'],['results/memory.js','MEMORY'],['data/bigdays.js','BIGDAYS'],['data/benchdays.js','BENCHPREV']])if(!window[v])try{await load(f)}catch(e){}
+ PAT=window.PATTERNS||null;MEM=window.MEMORY||null;real=new Set((window.BIGDAYS||[]).map(x=>x[0].replace(/-/g,'')));const R=[...new Set([...Object.keys(RES.day),...real])].filter(d=>d!==DEMO).sort();days=real.size?R:[DEMO,...R];
+ $('oday').replaceChildren(...days.map(d=>new Option(dname(d)+(lab(d)?`: ${lab(d)[0]}`:''),d)));const q=new URLSearchParams(location.hash.split('?')[1]||'');let s=null;try{s=localStorage.getItem('owday')}catch(e){}const d=[q.get('day'),real.size?s:null,real.has('20250407')?'20250407':null,days[0]].find(x=>days.includes(x)),a=(q.get('at')||'').split(':').map(Number);
+ await setDay(d,a.length>1&&a.every(isFinite)?Math.max(0,Math.min(SECS-1,a[0]*3600+a[1]*60+(a[2]||0)-34201)):0)})();
+// ---- controls
+CHART.init({where:file,words,next,jump:seek});ELASTIC.init({where:file});
+$('oday').onchange=e=>setDay(e.target.value);$('oprev').onclick=()=>setDay(days[days.indexOf(day)-1]);$('onext').onclick=()=>setDay(days[days.indexOf(day)+1]);$('ocmp').onchange=e=>{cmp=e.target.value;setBase()};
+$('oplay').onclick=()=>send({ow556do:'play',on:!(state&&state.playing)});$('ospd').onchange=e=>{send({ow556do:'speed',x:+e.target.value});e.target.blur()};$('oev').onclick=()=>{const t=(clock1+3)*1e9,e=ev.find(x=>x[0]>t)||ev[0];if(e)seek(e[0]/1e9-2)};
+$('ostrip').onclick=e=>{const r=$('ostrip').getBoundingClientRect(),d=days[Math.floor((e.clientX-r.left)/$('ostrip')._cw)];if(d&&d!==day)setDay(d)};$('ostrip').onpointermove=e=>{const r=$('ostrip').getBoundingClientRect(),d=days[Math.floor((e.clientX-r.left)/$('ostrip')._cw)],o=d&&RES.day[d];if(d)$('otip').textContent=dname(d)+(lab(d)?` (${lab(d)[1]})`:'')+(o?`: volatility ${o.vol.toFixed(2)}%, ${n0(o.bursts||0)} NQ bursts. Click to open.`:'. Click to open.')};
+const where=e=>{const r=$('omap').getBoundingClientRect(),x=(e.clientX-r.left-G.L)/G.pw;return[x,e.clientY-r.top]};let drag=false;
+$('omap').onpointerdown=e=>{if(!G)return;const[x]=where(e);if(x<0||x>1)return;drag=true;$('omap').setPointerCapture(e.pointerId);seek(x*SECS)};$('omap').onpointerup=$('omap').onpointercancel=()=>drag=false;
+$('omap').onpointermove=e=>{if(!G)return;const[x,y]=where(e);if(drag)seek(x*SECS);if(x<0||x>1)return;const i=Math.min(NBX-1,Math.floor(x*NBX)),m=Math.round(x*390),j=Math.floor((y-G.y1)/(G.lh+3));let s='';
+ if(y<=G.PB+4)s=G.q&&G.q[m]!=null?`${clk(m*60,false)}: QQQ ${pct(G.q[m])} since the open${G.ln&&G.ln[m]!=null?`, ${base.name} ${pct(G.ln[m])}`:''}.`:clk(m*60,false);
+ else if(G.gapY!=null&&y<G.y1)s=base.gap[m]!=null?`${clk(m*60,false)}: QQQ ${sgn(base.gap[m],1)} bp against ${base.name}. Orange: QQQ is ahead. Blue: behind.`:'';
+ else if(j>=0&&j<LANES.length&&lanes[j]){const v=lanes[j][i],b=base&&base.lanes&&base.lanes[j];s=`${clk(i*300,false)} to ${clk((i+1)*300,false)}: ${v%1?v.toFixed(1):n0(v)} ${LANES[j][0].replace('NQ bursts','bursts in NQ').toLowerCase().replace('nq','NQ')}${b?`, against ${b[i].toFixed(1)} for ${base.name}`:''}. That means: ${LTIP[LANES[j][0]]}.`}
+ if(s)$('otip').textContent=s};
+addEventListener('keydown',e=>{if(tab!=='one'||e.metaKey||e.ctrlKey||e.altKey||/INPUT|SELECT|BUTTON|TEXTAREA|SUMMARY/.test(e.target.tagName))return;if(e.key===' '){e.preventDefault();$('oplay').click()}else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();seek(clock1+(e.key==='ArrowRight'?10:-10))}});
+addEventListener('resize',()=>{if(tab==='one'&&day){strip();map()}});
+const s0=show;show=t=>{const was=tab;if(was==='one'&&t!=='one'){resume=!!(state&&state.playing);send({ow556do:'play',on:false})}s0(t);document.body.classList.toggle('oneview',t==='one');if(t==='one')init().then(()=>{if(tab!=='one')return;strip();tick(true);if(was!=='one'&&ready&&resume&&hasArena(day))send({ow556do:'play',on:true})})};
+window.oneState=()=>({day,clock:clock1,cmp,events:ev.length,ready,playing:state&&state.playing,pending});
+{const h=location.hash.slice(2).split('?')[0];show(TABS.some(t=>t[0]===h)?h:'one')}
+})();

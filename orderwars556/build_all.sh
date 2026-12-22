@@ -9,4 +9,7 @@ for d in $DAYS; do
   for s in $STRATEGIES; do [ -f "signals/${d}__$(basename "$s" .py).csv" ] || "$PY" run_strategy.py "$s" "$d"; done
 done
 "$PY" picture.py $DAYS                  # Big Picture and Close-up
+"$PY" bench.py $DAYS                    # prices the One screen compares with
+"$PY" tape.py $DAYS                     # every trade, for the live chart
+"$PY" spread.py $DAYS                   # how far the spread stretches and how fast it snaps back
 echo "all done"

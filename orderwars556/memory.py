@@ -13,7 +13,7 @@ def js(path, name):
     return json.JSONDecoder().raw_decode(s, j)[0]
 
 # name, label, unit, how to read a high value, getter
-def hid(P, d):
+def hid(r, P, d):
     v, h = sum(P["vol"].get(d, [])), sum(P["hid"].get(d, []))
     return 100 * h / v if v else None
 
@@ -51,10 +51,10 @@ def main():
     for d in days:
         for k, _, _, _, f in METRICS:
             try: v = f(R[d], P, d)
-            except (KeyError, TypeError): v = None
+            except KeyError: v = None
             val[d][k] = None if v is None else round(v, 4)
         for k in PAT:
-            if k in P["keys"]: val[d][k] = P["n"][k].get(d) if d in P["n"][k] else None
+            if k in P["keys"]: val[d][k] = None if k.startswith("NQ ") and val[d]["bursts"] is None else P["n"][k].get(d)     # no futures file that day: unknown, not zero
     keys = list(names)
     book, mem, best = [], {}, {}
     score = {"memory": [], "naive": []}
@@ -83,7 +83,8 @@ def main():
                     if x is None or y is None: continue
                     t += ((x - y) / s) ** 2; n += 1
                 return math.sqrt(t / n) if n else 99
-            near = sorted(prev, key=lambda p: dist(d, p))[:3]
+            full = [k for k in sc if val[d].get(k) is not None]
+            near = sorted([p for p in prev if all(val[p].get(k) is not None for k in full)], key=lambda p: dist(d, p))[:3]     # only days measured on everything this day has, so gaps in the data cannot look like similarity
             o["like"] = [dict(day=p, dist=round(dist(d, p), 2),
                               same=[k for k in sc if val[d].get(k) is not None and val[p].get(k) is not None and abs(val[d][k] - val[p][k]) / sc[k][1] < .5][:4]) for p in near]
             # forecast: tomorrow's volatility = what followed the most similar earlier days; compare with "same as today"

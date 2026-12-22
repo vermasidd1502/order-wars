@@ -91,4 +91,36 @@ open(HERE+"/demo/big_20000106.js","w").write("// Simulated. Contains no exchange
 open(HERE+"/demo/bigdays.js","w").write("// Simulated. Contains no exchange data.\nwindow.BIGINFO="+json.dumps(I)+';window.BIGDAYS=[["2000-01-06","simulated day"]];\n'); shutil.rmtree(tmp)
 m=4*len(c); b=np.repeat(c,4)+G.choice((-1,0,0,0,1),m); vol=np.repeat(np.diff(np.r_[0,v]),4)//4; k=G.random((3,m)); calm=lambda:np.repeat(np.clip(G.lognormal(5.6,.7,m//3+1)//20*20,20,3000),3)[:m].astype(int).tolist()
 put("front_20000106","FRONT","2000-01-06",dict(t0=ns("20000106","09:30:00")/S,step=.25,n=m,bid=[int(b[0])]+np.diff(b).tolist(),gap=G.choice((1,2,2,3),m).tolist(),bs=calm(),az=calm(),buy=(vol*(k[0]<.3)*2).tolist(),sell=(vol*(k[1]<.3)*2).tolist(),hid=(vol*(k[2]<.12)*2).tolist()))
+# ---- the same simulated day for the One screen: benchmark prices, NQ's best bid and ask, bursts, events and day totals
+q=c/100+.005; walk=lambda sd:np.convolve(G.normal(0,sd,len(q)+59),np.ones(60)/60,"valid"); r=q/q[0]-1; at=np.r_[0,np.arange(59,23400,60)]; sym={}
+for s_,k_,p_,e_ in [("QQQ",1,q[0],0),("NQ",1,20000,.0004),("ES",.8,5000,.0012),("TQQQ",3,60,.0004),("SQQQ",-3,30,.0004)]+[(s_,b_,p_,.006) for s_,b_,p_ in (("NVDA",1.6,120),("AAPL",.9,200),("MSFT",.8,400),("AMZN",1.1,200),("META",1.2,600),("GOOGL",1.,170),("TSLA",1.8,250),("AVGO",1.5,190))]: sym[s_]=[round(float(v),4) for v in (p_*(1+k_*r+walk(e_)))[at]]
+nb=np.round(20000*(1+r+walk(.0004))*4).astype(np.int64); N1=len(nb); nqs=dict(tick=.25,bid=[int(nb[0])]+np.diff(nb).tolist(),gap=G.choice((1,1,2,3),N1).tolist(),bs=G.integers(1,9,N1).tolist(),az=G.integers(1,9,N1).tolist())
+ub=1.8-1.3*np.sin(np.pi*np.arange(390)/390); bm=G.poisson(.3*ub); J=json.loads(open(HERE+"/demo/big_20000106.js").read().split("]=",1)[1].rstrip().rstrip(";")); t0=J["frames"]["t0"]; KD=dict(refill="ice",pull="ghost",absorb="absorb",heliB="sweep",heliS="sweep"); evd=[]
+for e in J["events"]:
+    k_="hidden" if e["type"]=="refill" and not e["side"] else KD[e["type"]]; evd.append([max(0,e["ts"]-t0)*S,k_,0 if k_=="hidden" else 1 if e["side"]=="bid" else -1,e["price"],e["size"],e["n"] if k_=="sweep" else 300,30*S if k_=="absorb" else 200*MS,"IEX" if k_=="ghost" else "Nasdaq"])
+for m_ in np.sort(G.integers(5,385,14)): evd.append([int(m_)*60*S+int(G.integers(0,59))*S,"ice",int(G.choice((-1,1))),float(sym["NQ"][m_]//.25*.25),int(G.integers(20,80)),int(G.integers(2,8)),300*MS,"NQ"])
+evd.sort(key=lambda e:e[0]); cn={}; [cn.update({e[7]+" "+e[1]:cn.get(e[7]+" "+e[1],0)+1}) for e in evd]; f5=q[::300]
+put("pic_20000106","PIC","20000106",dict(day="20000106",count=cn,typ=300,events=evd,scenes=[]))
+put("bench_20000106","BENCH","20000106",dict(day="20000106",sym=sym,burst=bm.tolist(),nq=nqs,num=dict(vol=round(100*float(np.sqrt((np.diff(np.log(f5))**2).sum())),2),range=round(100*float(q.max()/q.min()-1),2),bursts=int(bm.sum()),react_ms=4.3,**cn)))
+# ---- the same simulated day, trade by trade, for the live chart. Trades follow the simulated best bid and ask; icebergs and hidden orders are planted where the events say
+import tape as TP; from engine import clean
+FQ=json.loads(open(HERE+"/demo/front_20000106.js").read().split("]=",1)[1].rstrip().rstrip(";")); fb=np.cumsum(FQ["bid"]); fa=fb+np.array(FQ["gap"]); nq_b=nb; nq_a=nb+np.array(nqs["gap"]); L0=ns("20000106","09:30:00"); H0=L0+23400*S
+def sim_tape(sym_,b_,a_,step,unit,rows,evs_):
+    """rows: [time ns after the open, price in units, size, side]"""
+    for e in evs_:
+        if e[1] not in ("ice","hidden") or (e[7]=="NQ")!=(sym_=="NQ"): continue
+        n_=12 if e[1]=="ice" else 5; at_=e[0]-e[6] if e[1]=="ice" else e[0]; z_=np.maximum(1,np.full(n_,e[4]//n_)); rows.append(np.column_stack([at_+np.arange(n_)*(e[6]//n_ if e[1]=="ice" else MS),np.full(n_,round(e[3]/unit)),z_,np.full(n_,2 if e[1]=="hidden" else -e[2])]))
+    r_=np.concatenate(rows); r_=r_[np.argsort(r_[:,0],kind="stable")]; r_=r_[(r_[:,0]>=0)&(r_[:,0]<23400*S)]; tq_=L0+np.arange(len(b_))*step
+    return TP.tape("20000106",(tq_,np.column_stack([b_*unit,b_*0+1,a_*unit,b_*0+1]).astype(float),L0+r_[:,0].astype(np.int64),np.column_stack([r_[:,3],r_[:,1]*unit,r_[:,2]]).astype(float)),L0,H0,unit,evs_,sym_)
+rq=[]
+for k_,sd_,px_ in (("buy",1,fa*100),("sell",-1,fb*100),("hid",2,(fb+fa)*50)): v_=np.array(FQ[k_]); i_=np.flatnonzero(v_>0); rq.append(np.column_stack([(i_*250+G.integers(0,250,len(i_)))*MS,px_[i_],v_[i_],np.full(len(i_),sd_)]))
+put("tape_20000106","OWTICKS","20000106",sim_tape("QQQ",fb*100,fa*100,250*MS,.0001,rq,[e for e in evd if e[7]!="NQ" or e[1]=="ice"]))
+kn=G.poisson(1.6,23400); i_=np.repeat(np.arange(23400),kn); sd_=G.choice((-1,1),len(i_)); rn=[np.column_stack([(i_*1000+G.integers(0,1000,len(i_)))*MS,np.where(sd_>0,nq_a[i_],nq_b[i_]),np.maximum(1,G.lognormal(.5,.8,len(i_)).astype(int)),sd_])]
+put("tapenq_20000106","OWTICKSNQ","20000106",sim_tape("NQ",nq_b,nq_a,S,.25,rn,[e for e in evd if e[7]=="NQ"]))
+# ---- a simulated bid-ask spread that sometimes stretches and snaps back, for the elasticity pictures
+import spread as SP
+def sim_spread(b_,a_,step,unit,cnt,mid_ms):
+    x_=[L0+np.arange(len(b_))*step]; B_=[b_]; A_=[a_]; rg_=np.abs(np.diff(np.r_[b_[0],b_])).astype(float)+.3; i_=np.sort(G.choice(len(b_)-1,cnt,replace=False,p=rg_[:-1]/rg_[:-1].sum())); d_=np.minimum(G.lognormal(np.log(mid_ms),1.6,cnt)*MS,step*.9).astype(np.int64)+2000; t_=x_[0][i_]+G.integers(1000,step//20,cnt); w_=G.integers(4,8,cnt)
+    x_+=[t_,t_+d_//2,t_+d_]; B_+=[b_[i_]]*3; A_+=[b_[i_]+np.maximum(w_,2*(a_[i_]-b_[i_])),b_[i_]+np.maximum(w_//2+1,a_[i_]-b_[i_]),a_[i_]]; x_=np.concatenate(x_); o_=np.argsort(x_,kind="stable"); return SP.measure((x_[o_],np.concatenate(B_)[o_]*unit,np.concatenate(A_)[o_]*unit),L0,H0,unit)
+o_={"QQQ":sim_spread(fb,fa,250*MS,.01,4000,3.),"NQ":sim_spread(nq_b,nq_a,S,.25,3000,1.)}; put("spread_20000106","SPREAD","20000106",clean(o_))
 print("demo/ written:",len(os.listdir(HERE+"/demo")),"files")
